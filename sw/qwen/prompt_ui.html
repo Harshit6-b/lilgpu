@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen on LiLGPU</title>
+<style>
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #121820; color: #edf2f8; }
+body { margin: 0; padding: 8vh 6vw; }
+main { max-width: 44rem; margin: auto; }
+h1 { font-size: 2.5rem; margin: 0 0 2rem; }
+label, .label { color: #b5c4d4; display: block; margin-bottom: .6rem; }
+.entry { display: flex; flex-wrap: wrap; gap: .65rem; }
+input, button { border: 1px solid #506178; border-radius: .5rem; font: inherit; padding: .8rem 1rem; }
+input { background: #1b2634; flex: 1 1 14rem; min-width: 0; }
+button { background: #b8edda; color: #12241f; cursor: pointer; font-weight: 650; }
+button:disabled { opacity: .55; cursor: wait; }
+.measurement { margin-top: 2rem; border-top: 1px solid #465466; padding-top: 1.3rem; }
+.timing { margin-top: 1.4rem; }
+output { font-size: clamp(2.5rem, 9vw, 4rem); font-variant-numeric: tabular-nums; }
+#status { min-height: 1.5em; color: #c2d0e0; overflow-wrap: anywhere; }
+#answer { white-space: pre-wrap; font-size: 1.35rem; }
+small { color: #b5c4d4; }
+</style>
+<main>
+  <h1>Qwen on LiLGPU</h1>
+  <form id="form">
+    <label for="prompt">Prompt</label>
+    <div class="entry">
+      <input id="prompt" name="prompt" value="The capital of France is" maxlength="1024" required>
+      <button id="submit">Run</button>
+    </div>
+  </form>
+  <section class="measurement" aria-label="Board run">
+    <p id="status" role="status">Ready. The first run may upload the model over JTAG.</p>
+    <div id="result" hidden>
+      <span class="label">Generated text</span>
+      <div id="answer"></div>
+      <small id="token"></small>
+    </div>
+    <div class="timing">
+      <span class="label">Time to first token</span>
+      <output id="timer" aria-live="off">00:00.0</output>
+    </div>
+  </section>
+</main>
+<script>
+  const form = document.querySelector("#form");
+  const prompt = document.querySelector("#prompt");
+  const submit = document.querySelector("#submit");
+  const timer = document.querySelector("#timer");
+  const status = document.querySelector("#status");
+  const result = document.querySelector("#result");
+  const answer = document.querySelector("#answer");
+  const token = document.querySelector("#token");
+  let started, ticker;
+
+  function showTime(seconds) {
+    const minutes = Math.floor(seconds / 60);
+    const remaining = (Math.floor(seconds * 10) % 600 / 10).toFixed(1);
+    timer.value = String(minutes).padStart(2, "0") + ":" + remaining.padStart(4, "0");
+  }
+  function startTimer(secondsAgo = 0) {
+    started = performance.now() - secondsAgo * 1000;
+    showTime(secondsAgo);
+    ticker = setInterval(() => showTime((performance.now() - started) / 1000), 80);
+  }
+  function finish(state) {
+    clearInterval(ticker);
+    showTime(state.first_elapsed ?? state.elapsed ?? (performance.now() - started) / 1000);
+    submit.disabled = false;
+    prompt.readOnly = false;
+    if (state.phase === "done") {
+      status.textContent = state.stop_reason ? "Stopped at the " + state.stop_reason + "." :
+        state.output_tokens ? "Board run complete." : "The model reached the end-of-answer marker.";
+      showOutput(state);
+    } else {
+      status.textContent = state.detail;
+    }
+  }
+  function showOutput(state) {
+    if (!state.output_tokens) return;
+    answer.textContent = state.answer;
+    token.textContent = state.output_tokens + " output tokens · First token ID " + state.token;
+    result.hidden = false;
+    clearInterval(ticker);
+    showTime(state.first_elapsed);
+  }
+  async function watch() {
+    try {
+      const response = await fetch("/status");
+      const state = await response.json();
+      if (state.phase === "running") {
+        status.textContent = state.detail;
+        showOutput(state);
+        setTimeout(watch, 300);
+      } else {
+        finish(state);
+      }
+    } catch {
+      status.textContent = "Waiting to reconnect to the local runner…";
+      setTimeout(watch, 1500);
+    }
+  }
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    prompt.readOnly = true;
+    result.hidden = true;
+    status.textContent = "Submitting prompt…";
+    startTimer();
+    try {
+      const response = await fetch("/prompt", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({prompt: prompt.value}),
+      });
+      const state = await response.json();
+      if (!response.ok) throw new Error(state.error);
+      watch();
+    } catch (error) {
+      finish({phase: "error", detail: error.message});
+    }
+  });
+  fetch("/status").then(response => response.json()).then(state => {
+    if (state.phase === "running" && !submit.disabled) {
+      prompt.value = state.prompt;
+      submit.disabled = true;
+      prompt.readOnly = true;
+      startTimer(state.elapsed);
+      watch();
+    } else if (state.phase === "done" && !submit.disabled) {
+      prompt.value = state.prompt;
+      started = performance.now() - state.elapsed * 1000;
+      finish(state);
+    }
+  }).catch(() => {});
+</script>
+</html>

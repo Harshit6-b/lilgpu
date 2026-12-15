@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiLGPU · clickable lane file map</title>
+<style>
+  :root { color-scheme: light; --bg:#faf8f4; --ink:#201d19; --muted:#655f56; --line:#d9d1c5; --panel:#fff; --soft:#f1ece4; --accent:#a8500c; --green:#28654a; --blue:#315d87; }
+  @media (prefers-color-scheme:dark) { :root { color-scheme:dark; --bg:#171613; --ink:#eee9e0; --muted:#aaa094; --line:#4a4339; --panel:#22201c; --soft:#2a261f; --accent:#efa65b; --green:#83c5a2; --blue:#91b8e2; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:24px clamp(16px,3vw,40px) 64px; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .wrap { max-width:1700px; margin:auto; }
+  header { max-width:920px; }
+  .eyebrow { font:600 12px/1.2 ui-monospace,SFMono-Regular,monospace; color:var(--accent); text-transform:uppercase; letter-spacing:.11em; }
+  h1 { margin:8px 0 10px; font-size:clamp(28px,4vw,42px); line-height:1.15; }
+  h2 { margin:0 0 8px; font-size:20px; }
+  p { margin:0 0 12px; }
+  a { color:var(--blue); }
+  .intro { color:var(--muted); max-width:85ch; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px 18px; margin:18px 0; color:var(--muted); font-size:13px; }
+  .swatch { width:12px; height:12px; border-radius:3px; display:inline-block; margin-right:5px; vertical-align:-1px; }
+  .swatch.verified { background:var(--green); }.swatch.draft { background:var(--accent); }.swatch.planned { border:2px dashed var(--muted); }.swatch.retired { background:var(--line); }
+  .tabs { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 14px; }
+  .tabs button { border:1px solid var(--line); background:var(--panel); color:var(--ink); border-radius:7px; padding:9px 14px; cursor:pointer; font:inherit; }
+  .tabs button[aria-selected=true] { color:var(--accent); border-color:var(--accent); background:var(--soft); font-weight:650; }
+  .layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(280px,370px); gap:18px; align-items:start; }
+  @media (max-width:1050px) { .layout { grid-template-columns:1fr; } }
+  .board-wrap { overflow:auto; border:1px solid var(--line); border-radius:10px; background:var(--panel); box-shadow:0 3px 14px #0000000a; }
+  .board { position:relative; width:1560px; height:820px; background-image:linear-gradient(to right,transparent 39px,var(--line) 40px),linear-gradient(to bottom,transparent 39px,var(--line) 40px); background-size:40px 40px; background-color:var(--panel); }
+  .board[data-view=execute] { height:570px; }
+  .board[data-view=verify] { height:970px; }
+  .edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .edge { fill:none; stroke:var(--blue); stroke-width:2; marker-end:url(#arrow); opacity:.72; }
+  .edge.control { stroke:var(--accent); }.edge.feedback { stroke:var(--green); stroke-dasharray:7 5; }.edge.test { stroke:var(--muted); }
+  .edge-label { font:12px ui-monospace,SFMono-Regular,monospace; fill:var(--muted); paint-order:stroke; stroke:var(--panel); stroke-width:5px; }
+  .node { position:absolute; z-index:1; border:1.5px solid var(--line); background:var(--panel); color:var(--ink); border-radius:8px; padding:10px 11px; text-align:left; cursor:pointer; box-shadow:0 2px 6px #00000010; display:flex; flex-direction:column; justify-content:center; gap:3px; overflow:hidden; }
+  .node strong { font:600 13px/1.2 ui-monospace,SFMono-Regular,monospace; overflow-wrap:anywhere; }
+  .node small { color:var(--muted); font-size:11px; line-height:1.25; }
+  .node.verified { border-color:var(--green); }.node.draft { border-color:var(--accent); }.node.planned { border-style:dashed; }.node.retired { opacity:.58; }
+  .node[aria-pressed=true] { outline:3px solid var(--accent); outline-offset:2px; z-index:2; }
+  .node:hover,.node:focus-visible { transform:translateY(-2px); box-shadow:0 5px 14px #00000020; }
+  .band { position:absolute; padding:5px 8px; color:var(--muted); font:600 11px ui-monospace,SFMono-Regular,monospace; letter-spacing:.04em; background:var(--soft); border:1px solid var(--line); border-radius:5px; }
+  .detail { border:1px solid var(--line); border-radius:10px; background:var(--panel); padding:20px; position:sticky; top:15px; min-height:410px; }
+  .detail .path { display:block; margin:4px 0 13px; color:var(--muted); font:12px/1.5 ui-monospace,SFMono-Regular,monospace; overflow-wrap:anywhere; }
+  .pill { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:3px 9px; color:var(--muted); font-size:12px; margin:0 0 12px; }
+  .pill.verified { color:var(--green); border-color:var(--green); }.pill.draft { color:var(--accent); border-color:var(--accent); }
+  dl { margin:14px 0; display:grid; grid-template-columns:80px 1fr; gap:7px; font-size:13px; }
+  dt { color:var(--muted); } dd { margin:0; }
+  .related { display:flex; flex-wrap:wrap; gap:5px; }
+  .related button { background:var(--soft); color:var(--ink); border:1px solid var(--line); border-radius:5px; cursor:pointer; padding:4px 7px; font:11px ui-monospace,SFMono-Regular,monospace; }
+  .open { display:inline-block; margin:15px 0 2px; font-size:13px; }
+  .catalog { margin-top:24px; border-top:1px solid var(--line); padding-top:22px; }
+  .catalog-head { display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between; align-items:center; }
+  input[type=search] { width:min(100%,340px); border:1px solid var(--line); border-radius:7px; padding:9px 12px; background:var(--panel); color:var(--ink); font:inherit; }
+  .groups { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:13px; margin-top:16px; }
+  .group { border:1px solid var(--line); border-radius:8px; padding:13px; background:var(--panel); }
+  .group h3 { margin:0 0 8px; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .file-list { display:flex; flex-direction:column; gap:2px; }
+  .file-list button { width:100%; border:0; background:transparent; color:var(--ink); text-align:left; padding:6px; border-radius:4px; cursor:pointer; font:12px ui-monospace,SFMono-Regular,monospace; display:flex; justify-content:space-between; gap:7px; }
+  .file-list button:hover,.file-list button:focus-visible { background:var(--soft); }
+  .file-list span { color:var(--muted); font:11px system-ui,sans-serif; white-space:nowrap; }
+  .foot { margin-top:20px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="eyebrow">LiLGPU · Step 2 file map</div>
+  <h1>How the lane files connect</h1>
+  <p class="intro">Click a block to see what the file does, what it receives and sends, and whether it exists in the repo. The arrows describe the planned Step 2 integer lane; the execute subblocks are wired in the verified Step 1 RTL. Tests and software are shown in their own view. The later eight-lane native-FP architecture is described in the <a href="build-lilgpu.html#gate0">build guide</a>.</p>
+</header>
+<div class="legend"><span><i class="swatch verified"></i>Built and verified</span><span><i class="swatch draft"></i>Written, needs work</span><span><i class="swatch planned"></i>Planned</span><span><i class="swatch retired"></i>Retired / absent</span><span>Solid arrows: data/control &nbsp; Dashed arrows: feedback</span></div>
+<div class="tabs" role="tablist" aria-label="Diagram view">
+  <button type="button" role="tab" data-view="pipeline" aria-selected="true">Whole lane F → W</button>
+  <button type="button" role="tab" data-view="execute" aria-selected="false">Inside execute X0–X3</button>
+  <button type="button" role="tab" data-view="verify" aria-selected="false">Programs and tests</button>
+</div>
+<div class="layout">
+  <div class="board-wrap" tabindex="0" aria-label="Scrollable file connection diagram"><div id="board" class="board" data-view="pipeline"></div></div>
+  <aside class="detail" aria-live="polite">
+    <h2 id="detail-title">Select a file</h2><span id="detail-path" class="path"></span><span id="detail-status" class="pill"></span>
+    <p id="detail-what"></p>
+    <dl><dt>Receives</dt><dd id="detail-in"></dd><dt>Sends</dt><dd id="detail-out"></dd><dt>Check</dt><dd id="detail-check"></dd></dl>
+    <div id="detail-related" class="related"></div>
+    <a id="detail-open" class="open" hidden>Open source file ↗</a>
+  </aside>
+</div>
+<section class="catalog">
+  <div class="catalog-head"><div><h2>All files in this Step 2 map</h2><p class="intro">Select any file here, including planned tests and build scripts.</p></div><input id="search" type="search" placeholder="Find a file…" aria-label="Find a file"></div>
+  <div id="groups" class="groups"></div>
+</section>
+<p class="foot">Status checked against the local repository on 12 December 2026. The map shows the current Step 2 files. Functional tests pass for small programs; routed timing and the 16-lane DSP budget remain open.</p>
+</div>
+<script>
+const F = {
+  lane_defs: {name:'lane_defs.vh', path:'rtl/lane/lane_defs.vh', state:'verified', status:'Header repaired · lint passes', stage:'Shared', what:'One set of op_type, kind, opcode, size and multiply codes used by modules that must agree.', ins:'No runtime input. Included inside decoder and other lane modules.', out:'Named constants such as K_ALU, SZ_WORD and OP_ADD.', check:'Recheck elaboration whenever a shared code changes.', related:['decoder','lane_top','writeback']},
+  lane_top: {name:'lane_top.v', path:'rtl/lane/lane_top.v', state:'verified', status:'6 C programs pass · 100 MHz route closed', stage:'All stages', what:'Top-level Step 2 lane: instantiates the files and holds the F/D1/D2/R/X/M/W pipeline registers. Every slot carries valid, warp, PC and write controls.', ins:'Clock/reset, active warps and a loaded program.', out:'Retired register, memory, flag and PC effects; halt/trap.', check:'Six small C programs pass and the XC7Z020 route meets 100 MHz. The 125 MHz route misses setup by 0.259 ns; see the FPGA problem log.', related:['warp_sched','pc_table','lane_mem','decoder','regfile','lane_execute','mul_unit','branch_unit','writeback']},
+  warp_sched: {name:'warp_sched.v', path:'rtl/lane/warp_sched.v', state:'verified', status:'Written · fetch test passes', stage:'F', what:'Gives warps 0–7 fixed turns. A held or inactive warp produces a bubble; turns are never skipped.', ins:'Clock/reset, active[7:0], pc_ready[7:0].', out:'warp[2:0] and valid.', check:'tb/fetch checks fixed order, bubbles and PC holds.', related:['pc_table','lane_top','tb_fetch']},
+  pc_table: {name:'pc_table.v', path:'rtl/lane/pc_table.v', state:'verified', status:'Written · fetch test passes', stage:'F / feedback', what:'Stores one PC per warp. D advances on the last uop; a taken branch or W-stage write to r15 overrides it. Holds prevent fetching an old PC.', ins:'Read warp; D PC+4; branch target; W PC write; hold and release.', out:'Current PC and pc_ready bits.', check:'tb/fetch checks priority and release; the routed decode-to-PC path must be shortened.', related:['warp_sched','decoder','branch_unit','writeback','tb_fetch']},
+  lane_mem: {name:'lane_mem.v', path:'rtl/lane/lane_mem.v', state:'verified', status:'Written · memory test passes · 4 BRAM', stage:'F + M', what:'One 16 KB dual-port BRAM: port A fetches instructions; port B reads/writes data and literal pools.', ins:'PC address on A; data address, byte enables and store word on B.', out:'Clocked instruction and 32-bit data word.', check:'tb/mem checks random byte lanes; Vivado infers four RAMB36.', related:['pc_table','decoder','load_align','tb_mem','sw_lane_tests']},
+  decoder: {name:'decoder.v', path:'rtl/lane/decoder.v', state:'draft', status:'Written · 47 directed uops pass', stage:'D', what:'Classifies an A32 instruction, chooses register ports, ALU/memory/multiply/branch controls and a per-warp uop for multi-turn instructions.', ins:'Instruction, PC, warp, valid, clock/reset.', out:'Register addresses, execution fields, kind, write controls, halt, PC+4 and hold_set.', check:'47 directed uops pass; compare the complete compiled Decide stream before claiming broad coverage.', related:['lane_defs','regfile','lane_execute','branch_unit','mul_unit','pc_table','tb_decoder']},
+  regfile: {name:'regfile.v', path:'rtl/lane/regfile.v', state:'verified', status:'Written · random test passes · LUTRAM', stage:'R / W', what:'Eight warps × sixteen integer registers, three combinational read ports, one write port, plus per-warp NZCV flags.', ins:'Read warp and addresses from decoder; writes from writeback.', out:'Three read values and NZCV.', check:'tb/regfile checks all warps; Vivado infers distributed RAM.', related:['decoder','pc_mux','writeback','tb_regfile']},
+  pc_mux: {name:'pc_mux.v', path:'rtl/lane/pc_mux.v', state:'verified', status:'Written · integrated tests pass', stage:'R', what:'Makes an A32 read of r15 return this instruction’s PC+8 instead of a stale register-file value.', ins:'Register number, register value and PC+8.', out:'Selected operand value.', check:'tb/regfile checks r15 on all three read ports; call and return programs pass.', related:['regfile','pc_table','lane_execute','tb_regfile']},
+  lane_execute: {name:'lane_execute.v', path:'rtl/lane/lane_execute.v', state:'verified', status:'Step 1 tests pass · imm12 added', stage:'X0–X3', what:'Four-stage integer execute pipeline. It prepares a shift, rotates operand 2, computes ALU alternatives, then selects the result and flags.', ins:'Decoded ALU fields, R-stage operands and NZCV.', out:'Result, next NZCV, write_rd and write_flags enables.', check:'Step 1 tests and direct imm12 ADD/SUB cases pass.', related:['shift_prep','alu_decode','cond_check','shift_rotate','alu','alu_result','tb_execute','synth_execute']},
+  shift_prep: {name:'shift_prep.v', path:'rtl/lane/shift_prep.v', state:'verified', status:'imm12 added · execute tests pass', stage:'X0', what:'Turns ARM shift forms into one rotate, keep-mask, fill-mask and carry-source recipe.', ins:'Rm, Rs, immediate and shift fields, carry-in.', out:'d, amount, keep, fill and carry select.', check:'Direct imm12 cases at offsets 0, 1, 2047 and 4095 pass.', related:['lane_execute','shift_rotate','tb_execute']},
+  alu_decode: {name:'alu_decode.v', path:'rtl/lane/alu_decode.v', state:'verified', status:'Built · Step 1 verified', stage:'X0', what:'Maps ARM ALU opcodes to the shared adder controls: swap, invert B and carry-in.', ins:'Opcode and current carry flag.', out:'Adder controls and is_arith.', check:'Covered by Step 1 execute tests.', related:['lane_execute','alu','tb_execute']},
+  cond_check: {name:'cond_check.v', path:'rtl/lane/cond_check.v', state:'verified', status:'Built · Step 1 verified', stage:'X0 / branch', what:'Evaluates the instruction condition against NZCV so failed instructions cannot write state.', ins:'Condition field and NZCV.', out:'pass.', check:'Covered by Step 1 tests; planned branch_unit reuses this logic.', related:['lane_execute','branch_unit','tb_execute']},
+  shift_rotate: {name:'shift_rotate.v', path:'rtl/lane/shift_rotate.v', state:'verified', status:'Built · Step 1 verified', stage:'X1', what:'One 32-bit rotator plus masks produces operand 2 and shifter carry.', ins:'Recipe from shift_prep and carry-in.', out:'op2 and shift_c.', check:'Covered by Step 1 execute tests.', related:['shift_prep','alu','alu_result','tb_execute']},
+  alu: {name:'alu.v', path:'rtl/lane/alu.v', state:'verified', status:'Built · Step 1 verified', stage:'X2', what:'One shared 33-bit adder, logic operations and MOVW/MOVT/CLZ/UBFX extras.', ins:'Rn, op2, adder controls and extra-operation fields.', out:'Sum, signs, logic result and extra result.', check:'Covered by Step 1 execute tests and timing synthesis.', related:['alu_decode','shift_rotate','alu_result','synth_execute']},
+  alu_result: {name:'alu_result.v', path:'rtl/lane/alu_result.v', state:'verified', status:'Built · Step 1 verified', stage:'X3', what:'Selects the ALU result, makes NZCV and generates conditional register/flag write decisions.', ins:'ALU candidates, shifter carry, signs, opcode and old NZCV.', out:'Result, new NZCV and write intention.', check:'Covered by Step 1 execute tests.', related:['alu','writeback','tb_execute']},
+  mul_unit: {name:'mul_unit.v', path:'rtl/lane/mul_unit.v', state:'draft', status:'Functional tests pass · 4 DSP per lane', stage:'X0–X3', what:'Computes MUL, MLA and long multiply results, including two-uop low/high writes when required.', ins:'Operands, accumulator, operation and uop.', out:'Result half and carry to writeback.', check:'100 random cases pass; four DSPs per lane exceed the 16-lane budget.', related:['decoder','regfile','writeback','tb_units']},
+  branch_unit: {name:'branch_unit.v', path:'rtl/lane/branch_unit.v', state:'verified', status:'Unit and C tests pass', stage:'X0–X3', what:'Checks B/BL/BX conditions, computes PC+8-relative or register branch target and BL link address.', ins:'PC, immediate/register target, condition and NZCV.', out:'taken, target and link.', check:'Unit test checks forward/backward, conditional and BX branches.', related:['decoder','cond_check','pc_table','writeback','tb_units']},
+  load_align: {name:'load_align.v', path:'rtl/lane/load_align.v', state:'verified', status:'Random memory test passes', stage:'W', what:'Selects a byte, halfword or word from the BRAM word, with zero or sign extension.', ins:'32-bit read word, address low bits, size and signed flag.', out:'32-bit loaded value.', check:'tb/mem checks random signed and unsigned loads.', related:['lane_mem','writeback','tb_mem']},
+  writeback: {name:'writeback.v', path:'rtl/lane/writeback.v', state:'verified', status:'Written · integrated C tests pass', stage:'W', what:'Chooses ALU, load, multiply or link value and sends it to integer registers, NZCV or the PC table.', ins:'Pipelined result candidates, kind, condition pass and valid.', out:'Register/flag write, PC write and PC-hold release.', check:'Integrated and direct conditional r15 release tests pass.', related:['lane_execute','mul_unit','load_align','branch_unit','regfile','pc_table']},
+  old_regfile: {name:'register_file.v', path:'rtl/lane/register_file.v', state:'retired', status:'Retired · absent', stage:'Legacy', what:'Old four-warp stub from an earlier design. The Step 2 register file is regfile.v.', ins:'No active connection.', out:'No active connection.', check:'Do not use in the new lane.', related:['regfile']},
+  arm_ref: {name:'arm_ref.py', path:'tb/common/arm_ref.py', state:'verified', status:'Present · Step 1 reference', stage:'Test reference', what:'Runs one ARM instruction in Unicorn so the execute-stage test can compare hardware result and flags.', ins:'Encoded instruction and initial ARM state.', out:'Reference result and flags.', check:'Used by tb/execute.', related:['encode','tb_execute','lane_execute']},
+  encode: {name:'encode.py', path:'tb/common/encode.py', state:'verified', status:'Present · Step 1 helper', stage:'Test helper', what:'Builds A32 instruction words from the fields used in execute tests.', ins:'Opcode and field choices.', out:'32-bit instruction.', check:'Used by tb/execute.', related:['arm_ref','tb_execute']},
+  arm_program: {name:'arm_program.py', path:'tb/common/arm_program.py', state:'verified', status:'Whole program Unicorn reference', stage:'Test reference', what:'Runs an entire compiled ARM test program in Unicorn until its intentional stop instruction.', ins:'ELF/hex program and initial memory.', out:'Final registers, flags and memory for whole-lane comparison.', check:'Runs flat ARM binaries in Unicorn; tb/lane compares all integer registers, flags, PC and memory.', related:['tb_lane','sw_lane_tests']},
+  decode_ref: {name:'decode_ref.py', path:'tb/common/decode_ref.py', state:'draft', status:'Class reference only · uop model pending', stage:'Test reference', what:'Python reference decoder for A32 fields and uop turns.', ins:'Instruction word, warp and per-warp uop state.', out:'Expected decoder control bundle.', check:'Only class detection is modeled; uop output reference remains directed cases.', related:['decoder','tb_decoder']},
+  tb_execute: {name:'tb/execute/', path:'tb/execute/test_execute.py', state:'verified', status:'Present · Step 1 passing', stage:'Test', what:'Cocotb test for lane_execute and its six submodules against Unicorn.', ins:'Encoded instruction cases and reference state.', out:'Pass/fail for result, flags and controls.', check:'Run cd tb/execute && make; rerun after imm12 change.', related:['arm_ref','encode','lane_execute','synth_execute']},
+  tb_regfile: {name:'tb/regfile/', path:'tb/regfile/test_regfile.py', state:'verified', status:'500 random reads pass', stage:'Test', what:'Random integer register and flag reads/writes across all eight warps.', ins:'Python dict as reference.', out:'Regfile and PC-mux mismatch report.', check:'Random dict comparison passes.', related:['regfile','pc_mux']},
+  tb_fetch: {name:'tb/fetch/', path:'tb/fetch/test_fetch.py', state:'verified', status:'Scheduler and PC priorities pass', stage:'Test', what:'Cycle-by-cycle warp order, PC+4, branch override, hold and release.', ins:'Python PC/scheduler model.', out:'Fetch control mismatch report.', check:'Scheduler order and PC priority test passes.', related:['warp_sched','pc_table']},
+  tb_mem: {name:'tb/mem/', path:'tb/mem/test_mem.py', state:'verified', status:'500 random accesses pass', stage:'Test', what:'Random byte/half/word loads and stores against a little-endian bytearray.', ins:'Addresses, values and byte enables.', out:'Memory/align mismatch report.', check:'500 random transfers pass against a Python bytearray.', related:['lane_mem','load_align']},
+  tb_decoder: {name:'tb/decoder/', path:'tb/decoder/test_decoder.py', state:'verified', status:'47 directed uops pass', stage:'Test', what:'Directed decoder/uop tests. A separately stitched test exists in temporary storage.', ins:'Real instruction words and Python expected fields.', out:'Decoder mismatch report.', check:'Two tests pass, including 47 directed uops.', related:['decoder','decode_ref']},
+  tb_units: {name:'tb/units/', path:'tb/units/test_mul_unit.py', state:'verified', status:'Branch and 100 multiply cases pass', stage:'Test', what:'Compares branch and multiply units with Unicorn, including long-multiply uops.', ins:'Random operands and branch instruction words.', out:'Unit mismatch report.', check:'Branch cases and 100 seeded multiply cases pass.', related:['mul_unit','branch_unit','arm_ref']},
+  tb_lane: {name:'tb/lane/', path:'tb/lane/test_lane.py', state:'draft', status:'6 C programs match full integer state', stage:'Test', what:'Runs compiled C programs through lane_top and compares whole registers and memory with Unicorn.', ins:'t01–t06 programs and arm_program reference.', out:'Step 2 completion result.', check:'Six C programs pass against Unicorn for r0-r14, NZCV, PC and all 16 KB.', related:['lane_top','arm_program','sw_lane_tests']},
+  sw_decide: {name:'sw/decide/', path:'sw/decide/RESULTS.md', state:'verified', status:'Present · model reference', stage:'Software', what:'Decide integer/float models, measurements and C reference. Its compiled instruction set guides decoder coverage and lane multiply counts.', ins:'Model inputs and weights.', out:'Reference outputs, workloads and measured instruction/memory demands.', check:'Use results as workload evidence, not as model-specific RTL constants.', related:['decoder','tb_decoder','mul_unit']},
+  sw_lane_tests: {name:'sw/lane_tests/', path:'sw/lane_tests/Makefile', state:'verified', status:'Six Clang ARM images build', stage:'Software', what:'Startup, linker script and six small C programs become an ELF and program.hex for Step 2.', ins:'crt0.S, lane.ld and t01_add.c through t06_switch.c.', out:'ELF/hex program and expected termination.', check:'Build with Clang and LLD; six images pass whole-lane simulation.', related:['lane_mem','arm_program','tb_lane']},
+  crt0: {name:'crt0.S', path:'sw/lane_tests/crt0.S', state:'verified', status:'Builds and runs', stage:'Startup', what:'Initializes the stack, calls main and reaches an intentional stop instruction.', ins:'Reset entry.', out:'Configured registers and main call.', check:'Used by all six passing programs.', related:['sw_lane_tests','lane_mem']},
+  lane_ld: {name:'lane.ld', path:'sw/lane_tests/lane.ld', state:'verified', status:'16 KB layout builds and runs', stage:'Linker', what:'Places code, literal pools and data into the Step 2 16 KB flat memory.', ins:'ELF sections.', out:'Addresses used by program.hex and Unicorn.', check:'All six programs link into the 16 KB lane memory.', related:['sw_lane_tests','lane_mem']},
+  c_tests: {name:'t01_add.c … t06_switch.c', path:'sw/lane_tests/t01_add.c', state:'verified', status:'Six programs pass', stage:'Programs', what:'A sequence of compiled C tests that grows from arithmetic to control flow and memory.', ins:'Startup and C compiler.', out:'Instructions exercised by the whole lane.', check:'t01 through t06 pass; add edge-case programs for broad A32 coverage.', related:['sw_lane_tests','tb_lane']},
+  sw_make: {name:'sw/lane_tests/Makefile', path:'sw/lane_tests/Makefile', state:'verified', status:'Clang and LLD build works', stage:'Build', what:'Compiles C/assembly to ELF and converts the loaded image to program.hex.', ins:'crt0.S, lane.ld and C tests.', out:'ELF and program.hex.', check:'Per-program ELF, binary and hex files build with Clang and LLD.', related:['crt0','lane_ld','c_tests','tb_lane']},
+  synth_execute: {name:'lane_execute_reg2reg.tcl', path:'synth/lane_execute_reg2reg.tcl', state:'verified', status:'Present · Step 1 timing', stage:'Synthesis', what:'Places and routes lane_execute between timing registers to measure the four execute stages.', ins:'lane_execute.v and timing_wrap.v.', out:'Resource and worst-path reports.', check:'Repeat after any execute change, especially imm12.', related:['lane_execute','timing_wrap']},
+  timing_wrap: {name:'timing_wrap.v', path:'synth/timing_wrap.v', state:'verified', status:'Present · Step 1 wrapper', stage:'Synthesis', what:'Timing-register wrapper used by the Step 1 Vivado run.', ins:'Execute-stage inputs.', out:'Registered outputs for timing measurement.', check:'Use with lane_execute_reg2reg.tcl.', related:['lane_execute','synth_execute']},
+  synth_top: {name:'lane_top_reg2reg.tcl', path:'synth/lane_top_reg2reg.tcl', state:'verified', status:'100 MHz: setup +0.521 ns · hold +0.037 ns · 4 DSP', stage:'Synthesis', what:'Measures the integrated Step 2 lane timing and resources before replication.', ins:'lane_top and all lane modules.', out:'Routed setup, hold and utilization reports.', check:'100 MHz route meets timing. 125 MHz misses by 0.259 ns; verify the reset/active input timing again in the board top.', related:['lane_top']},
+  guide: {name:'build-lilgpu.html', path:'docs/build-lilgpu.html', state:'verified', status:'Present · revised guide', stage:'Docs', what:'Build order, module specifications, architecture gates and project acceptance criteria.', ins:'Measurements and verified RTL/test results.', out:'Instructions and proof gates for the next block.', check:'Update claims when tests or routed data change.', related:['lane_top','spec_execute']},
+  spec_execute: {name:'spec/lane_execute.md', path:'docs/spec/lane_execute.md', state:'verified', status:'Present · Step 1 spec', stage:'Docs', what:'Detailed execute-stage design notes written before the RTL.', ins:'A32 arithmetic and timing requirements.', out:'A documented contract for lane_execute.', check:'Keep synchronized with execute tests and imm12 change.', related:['lane_execute','guide']},
+  spec_future: {name:'spec/<module>.md', path:'docs/spec/', state:'draft', status:'Eight Step 2 specs written', stage:'Docs', what:'A short port, behavior and test contract for each new module before its RTL.', ins:'Architecture decisions and measured constraints.', out:'Reviewable module design.', check:'Current Step 2 block contracts are present in docs/spec.', related:['lane_top','guide']}
+};
+
+const N=(id,x,y,w=160,h=76,label)=>({id,x,y,w,h,label});
+const E=(from,to,label='',type='data',path)=>({from,to,label,type,path});
+const V={
+  pipeline:{height:820,bands:[['F · fetch',42,112],['D · decode',580,112],['R · read',760,112],['X0–X3 · execute',955,112],['M / W · retire',1170,112]],nodes:[N('lane_top',32,22,1495,72,'lane_top.v · registers + wiring'),N('warp_sched',40,160),N('pc_table',220,160),N('lane_mem',400,160,155,76,'lane_mem.v · port A fetch'),N('decoder',580,160),N('regfile',760,160),N('lane_execute',955,160,170),N('lane_mem',1160,160,155,76,'lane_mem.v · port B data'),N('writeback',1360,160),N('pc_mux',760,350),N('branch_unit',955,350,170),N('load_align',1160,350,155),N('mul_unit',955,540,170),N('lane_defs',580,540),N('old_regfile',40,540)],edges:[E(0,1,'clock / active','control'),E(1,2,'warp','control'),E(2,3,'PC'),E(3,4,'instruction'),E(4,5,'read addresses','control'),E(5,9,'values'),E(9,6,'operands'),E(4,6,'execute fields','control','M740 185 L945 185'),E(6,7,'address / store'),E(7,11,'read word'),E(11,8,'load value'),E(6,8,'ALU result','data','M1125 180 L1348 180'),E(4,10,'branch fields','control','M655 240 L655 405 L945 405'),E(10,8,'link / taken'),E(4,12,'multiply fields','control','M670 240 L670 595 L945 595'),E(12,8,'product'),E(13,4,'shared codes','test'),E(10,2,'branch target','feedback','M1040 426 L1040 710 L296 710 L296 248'),E(8,2,'PC write / release','feedback','M1438 247 L1438 750 L315 750 L315 248'),E(8,5,'register / flags','feedback','M1400 247 L1400 680 L836 680 L836 248')]},
+  execute:{height:570,bands:[['X0 · prepare',60,126],['X1 · rotate',405,126],['X2 · compute',750,126],['X3 · select',1110,126]],nodes:[N('lane_execute',50,25,1450,72,'lane_execute.v · four pipeline stages'),N('shift_prep',60,175,220,84),N('alu_decode',60,325,220,84),N('cond_check',60,465,220,84),N('shift_rotate',405,175,220,84),N('alu',750,175,220,84),N('alu_result',1100,175,240,84),N('writeback',1380,175,155,84)],edges:[E(1,4,'rotate recipe'),E(2,5,'adder controls','control'),E(4,5,'op2 / carry'),E(5,6,'sum / logic / extras'),E(3,6,'pass','control','M280 505 L1020 505 L1020 225 L1090 225'),E(6,7,'result / flags')]},
+  verify:{height:970,bands:[['REFERENCE / PROGRAM',40,35],['TEST',600,35],['RTL UNDER TEST',1090,35]],nodes:[N('arm_ref',40,92,195,70),N('encode',260,92,195,70),N('tb_execute',600,92,220,70),N('lane_execute',1090,92,220,70),N('tb_regfile',600,202,220,70),N('regfile',1090,202,220,70),N('tb_fetch',600,312,220,70),N('pc_table',1090,312,220,70),N('tb_mem',600,422,220,70),N('lane_mem',1090,422,220,70),N('decode_ref',40,532,220,70),N('tb_decoder',600,532,220,70),N('decoder',1090,532,220,70),N('tb_units',600,642,220,70),N('branch_unit',1090,642,220,70),N('sw_lane_tests',40,752,220,70),N('arm_program',300,752,220,70),N('tb_lane',600,752,220,70),N('lane_top',1090,752,220,70),N('synth_execute',600,862,220,70),N('timing_wrap',1090,862,220,70)],edges:[E(0,2,'Unicorn'),E(1,2,'A32 words'),E(2,3,'compare','test'),E(4,5,'compare','test'),E(6,7,'compare','test'),E(8,9,'compare','test'),E(10,11,'Python fields'),E(11,12,'compare','test'),E(13,14,'compare','test'),E(15,17,'ELF / hex'),E(16,17,'Unicorn'),E(17,18,'whole lane','test'),E(19,20,'timing wrapper','test')]}
+};
+
+let view='pipeline', selected='lane_top';
+const board=document.getElementById('board');
+const groups=document.getElementById('groups');
+const states={verified:'Built and verified',draft:'Written, needs work',planned:'Planned',retired:'Retired'};
+function setSelected(id){
+  if(!F[id])return; selected=id; const f=F[id];
+  document.getElementById('detail-title').textContent=f.name;
+  document.getElementById('detail-path').textContent='LiLGPU/'+f.path+' · '+f.stage;
+  const pill=document.getElementById('detail-status');pill.textContent=f.status;pill.className='pill '+f.state;
+  document.getElementById('detail-what').textContent=f.what;
+  document.getElementById('detail-in').textContent=f.ins;
+  document.getElementById('detail-out').textContent=f.out;
+  document.getElementById('detail-check').textContent=f.check;
+  const related=document.getElementById('detail-related');related.replaceChildren();
+  (f.related||[]).forEach(k=>{if(!F[k])return;const b=document.createElement('button');b.type='button';b.textContent=F[k].name;b.addEventListener('click',()=>setSelected(k));related.append(b)});
+  const a=document.getElementById('detail-open');a.hidden=!(f.state==='verified'||f.state==='draft');if(!a.hidden){a.href='../'+f.path;a.textContent='Open '+f.name+' ↗'}
+  document.querySelectorAll('.node').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.id===id)));
+}
+function edgePath(a,b){
+  if(b.x>=a.x+a.w+12){const x1=a.x+a.w,y1=a.y+a.h/2,x2=b.x,y2=b.y+b.h/2;return `M${x1} ${y1} C${x1+45} ${y1},${x2-45} ${y2},${x2-8} ${y2}`}
+  const x1=a.x+a.w/2,y1=a.y+a.h,x2=b.x+b.w/2,y2=b.y;return `M${x1} ${y1} C${x1} ${y1+45},${x2} ${y2-45},${x2} ${y2-8}`
+}
+function draw(which){
+  view=which;const v=V[which];board.dataset.view=which;board.style.height=v.height+'px';board.replaceChildren();
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('class','edges');svg.setAttribute('viewBox',`0 0 1560 ${v.height}`);svg.setAttribute('aria-hidden','true');
+  const defs=document.createElementNS(svg.namespaceURI,'defs');const marker=document.createElementNS(svg.namespaceURI,'marker');marker.setAttribute('id','arrow');marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX','8');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','7');marker.setAttribute('markerHeight','7');marker.setAttribute('orient','auto');const tip=document.createElementNS(svg.namespaceURI,'path');tip.setAttribute('d','M0 0 L10 5 L0 10 Z');tip.setAttribute('fill','context-stroke');marker.append(tip);defs.append(marker);svg.append(defs);
+  v.edges.forEach(e=>{const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',e.path||edgePath(v.nodes[e.from],v.nodes[e.to]));path.setAttribute('class','edge '+e.type);svg.append(path)});board.append(svg);
+  v.bands.forEach(([label,x,y])=>{const el=document.createElement('div');el.className='band';el.style.left=x+'px';el.style.top=y+'px';el.textContent=label;board.append(el)});
+  v.nodes.forEach((n,i)=>{const f=F[n.id],button=document.createElement('button');button.type='button';button.className='node '+f.state;button.dataset.id=n.id;button.style.left=n.x+'px';button.style.top=n.y+'px';button.style.width=n.w+'px';button.style.height=n.h+'px';button.setAttribute('aria-label',f.name+', '+f.status+', '+f.what);button.setAttribute('aria-pressed',String(selected===n.id));const strong=document.createElement('strong');strong.textContent=n.label||f.name;const small=document.createElement('small');small.textContent=f.stage+' · '+states[f.state];button.append(strong,small);button.addEventListener('click',()=>setSelected(n.id));board.append(button)});
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.view===which)));
+}
+const catalog=[['RTL · top and shared',['lane_defs','lane_top','old_regfile']],['RTL · fetch / decode / read',['warp_sched','pc_table','lane_mem','decoder','regfile','pc_mux']],['RTL · execute / retire',['lane_execute','shift_prep','alu_decode','cond_check','shift_rotate','alu','alu_result','mul_unit','branch_unit','load_align','writeback']],['Tests and references',['arm_ref','encode','arm_program','decode_ref','tb_execute','tb_regfile','tb_fetch','tb_mem','tb_decoder','tb_units','tb_lane']],['Software',['sw_decide','sw_lane_tests','crt0','lane_ld','c_tests','sw_make']],['Synthesis and docs',['synth_execute','timing_wrap','synth_top','guide','spec_execute','spec_future']]];
+function renderCatalog(q=''){
+  groups.replaceChildren();const needle=q.trim().toLowerCase();
+  catalog.forEach(([title,ids])=>{const shown=ids.filter(id=>{const f=F[id];return !needle||(f.name+' '+f.path+' '+f.what).toLowerCase().includes(needle)});if(!shown.length)return;const box=document.createElement('section');box.className='group';const h=document.createElement('h3');h.textContent=title;const list=document.createElement('div');list.className='file-list';shown.forEach(id=>{const f=F[id],b=document.createElement('button');b.type='button';b.title=f.path;const name=document.createTextNode(f.name),status=document.createElement('span');status.textContent=f.state;b.append(name,status);b.addEventListener('click',()=>{setSelected(id);document.querySelector('.detail').scrollIntoView({behavior:'smooth',block:'nearest'})});list.append(b)});box.append(h,list);groups.append(box)});
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>draw(b.dataset.view)));
+document.getElementById('search').addEventListener('input',e=>renderCatalog(e.target.value));
+draw('pipeline');renderCatalog();setSelected('lane_top');
+</script>
+</body>
+</html>
